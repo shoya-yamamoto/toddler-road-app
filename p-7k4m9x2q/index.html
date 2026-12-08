@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#EEF4E8" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="のりもの" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <title>のりもの</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: #EEF4E8;
+      color: #1F2937;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: none;
+    }
+
+    /* Main app stage */
+    #app {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    #canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Floating top toolbar inside safe area */
+    .toolbar {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 12px);
+      left: calc(env(safe-area-inset-left, 0px) + 12px);
+      right: calc(env(safe-area-inset-right, 0px) + 12px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .btn {
+      appearance: none;
+      border: 2px solid #CBD5E1;
+      background: #FFFFFF;
+      color: #1F2937;
+      border-radius: 999px;
+      font-size: 15px;
+      font-weight: 700;
+      padding: 10px 16px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+
+    .btn-mode {
+      font-size: 16px;
+      padding: 12px 18px;
+    }
+
+    .btn-mode.active {
+      background: #2563EB;
+      border-color: #1D4ED8;
+      color: #FFFFFF;
+    }
+
+    .btn-icon {
+      padding: 10px 13px;
+      font-size: 15px;
+      color: #475569;
+    }
+
+    #hint {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      padding: 24px;
+      text-align: center;
+      font-size: 15px;
+      font-weight: 600;
+      color: #64748B;
+      transition: opacity 0.3s ease;
+      z-index: 5;
+    }
+
+    /* Passcode gate (shown only on first launch) */
+    #gate {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: #F8FAFC;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: calc(env(safe-area-inset-top, 0px) + 24px) 24px calc(env(safe-area-inset-bottom, 0px) + 24px);
+    }
+
+    #gate.hidden {
+      display: none;
+    }
+
+    .gate-card {
+      width: 100%;
+      max-width: 300px;
+      text-align: center;
+    }
+
+    .gate-title {
+      margin: 0 0 6px;
+      font-size: 18px;
+      font-weight: 700;
+      color: #0F172A;
+    }
+
+    .gate-sub {
+      margin: 0 0 24px;
+      font-size: 13px;
+      color: #64748B;
+    }
+
+    .dots {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid #94A3B8;
+      background: transparent;
+      transition: background-color 0.1s ease, border-color 0.1s ease;
+    }
+
+    .dot.filled {
+      background: #2563EB;
+      border-color: #2563EB;
+    }
+
+    .dot.error {
+      background: #DC2626;
+      border-color: #DC2626;
+    }
+
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .key {
+      appearance: none;
+      height: 60px;
+      border-radius: 12px;
+      border: 1px solid #CBD5E1;
+      background: #FFFFFF;
+      color: #0F172A;
+      font-size: 22px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .key:active {
+      background: #E2E8F0;
+    }
+
+    .key-sub {
+      font-size: 15px;
+      color: #475569;
+    }
+
+    .key-empty {
+      visibility: hidden;
+    }
+
+    .gate-msg {
+      margin-top: 16px;
+      min-height: 18px;
+      font-size: 13px;
+      color: #DC2626;
+    }
+  </style>
+</head>
+<body>
+  <!-- First-launch passcode gate -->
+  <div id="gate" aria-label="パスコード入力">
+    <div class="gate-card">
+      <h1 class="gate-title">パスコード</h1>
+      <p class="gate-sub">初回のみ4けたの数字を入力してください</p>
+      <div class="dots" id="dots">
+        <span class="dot"></span>
+        <span class="dot"></span>
+        <span class="dot"></span>
+        <span class="dot"></span>
+      </div>
+      <div class="keypad" id="keypad">
+        <button class="key" type="button" data-k="1">1</button>
+        <button class="key" type="button" data-k="2">2</button>
+        <button class="key" type="button" data-k="3">3</button>
+        <button class="key" type="button" data-k="4">4</button>
+        <button class="key" type="button" data-k="5">5</button>
+        <button class="key" type="button" data-k="6">6</button>
+        <button class="key" type="button" data-k="7">7</button>
+        <button class="key" type="button" data-k="8">8</button>
+        <button class="key" type="button" data-k="9">9</button>
+        <button class="key key-empty" type="button" tabindex="-1"></button>
+        <button class="key" type="button" data-k="0">0</button>
+        <button class="key key-sub" type="button" data-k="del">けす</button>
+      </div>
+      <div class="gate-msg" id="gate-msg"></div>
+    </div>
+  </div>
+
+  <!-- Main playable stage -->
+  <div id="app">
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <button id="btn-road" class="btn btn-mode active" type="button">🚗 どうろ</button>
+        <button id="btn-rail" class="btn btn-mode" type="button">🚃 せんろ</button>
+      </div>
+      <div class="toolbar-group">
+        <button id="btn-sound" class="btn btn-icon" type="button" aria-label="音のオンオフ">🔊</button>
+        <button id="btn-clear" class="btn btn-icon" type="button">けす</button>
+      </div>
+    </div>
+
+    <canvas id="canvas"></canvas>
+    <div id="hint">ゆびで なぞってね（のりものを たっちすると おとが なるよ）</div>
+  </div>
+
+  <script>
+    (() => {
+      // =========================================================
+      // 1. Service Worker registration (offline support)
+      // =========================================================
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+
+      // =========================================================
+      // 2. First-launch Passcode Gate
+      // =========================================================
+      const UNLOCK_KEY = 'norimono_unlocked_v1';
+      const SALT = 'norimono-v1:';
+      const EXPECTED_HASH = 'a30c7015a2fd38baa94ca1d80468dc32cba4606ebe5c2b26f31d3fc7cfb31f42';
+
+      const gate = document.getElementById('gate');
+      const dots = Array.from(document.querySelectorAll('#dots .dot'));
+      const gateMsg = document.getElementById('gate-msg');
+      const keypad = document.getElementById('keypad');
+
+      let unlocked = false;
+      try {
+        unlocked = localStorage.getItem(UNLOCK_KEY) === '1';
+      } catch (_) {}
+
+      if (unlocked) {
+        gate.classList.add('hidden');
+      }
+
+      let code = '';
+      function renderDots(isErr = false) {
+        dots.forEach((d, idx) => {
+          d.classList.toggle('filled', !isErr && idx < code.length);
+          d.classList.toggle('error', isErr);
+        });
+      }
+
+      async function sha256Hex(str) {
+        const buf = new TextEncoder().encode(str);
+        const hashBuf = await crypto.subtle.digest('SHA-256', buf);
+        return Array.from(new Uint8Array(hashBuf))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+      }
+
+      async function checkPasscode(input) {
+        let ok = false;
+        if (window.crypto && crypto.subtle) {
+          const h = await sha256Hex(SALT + input);
+          ok = h === EXPECTED_HASH;
+        }
+        if (ok) {
+          unlocked = true;
+          try { localStorage.setItem(UNLOCK_KEY, '1'); } catch (_) {}
+          gate.classList.add('hidden');
+          ensureAudio();
+        } else {
+          renderDots(true);
+          gateMsg.textContent = 'ちがうようです';
+          setTimeout(() => {
+            code = '';
+            renderDots(false);
+            gateMsg.textContent = '';
+          }, 550);
+        }
+      }
+
+      keypad.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-k]');
+        if (!btn) return;
+        const k = btn.dataset.k;
+        if (k === 'del') {
+          code = code.slice(0, -1);
+          renderDots(false);
+          gateMsg.textContent = '';
+          return;
+        }
+        if (code.length >= 4) return;
+        code += k;
+        renderDots(false);
+        if (code.length === 4) {
+          checkPasscode(code);
+        }
+      });
+
+      // =========================================================
+      // 3. Main 2.5D Road & Rail App
+      // =========================================================
+      const canvas = document.getElementById('canvas');
+      const ctx = canvas.getContext('2d');
+      const hint = document.getElementById('hint');
+      const btnRoad = document.getElementById('btn-road');
+      const btnRail = document.getElementById('btn-rail');
+      const btnSound = document.getElementById('btn-sound');
+      const btnClear = document.getElementById('btn-clear');
+
+      // Block Safari pinch-zoom / gesture events
+      ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => {
+        document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+      });
+
+      let mode = 'road'; // 'road' | 'rail'
+      let soundEnabled = true;
+      let audioCtx = null;
+      let audioUnlocked = false;
+
+      const PATH_LIFETIME = 10000; // ms before fade starts
+      const PATH_FADETIME = 3000;  // ms fade duration
+      const MAX_PATHS = 12;
+
+      const paths = [];
+      const vehicles = [];
+      const particles = [];
+      const puffs = [];
+      let activePath = null;
+      let activePointerId = null;
+
+      const ROAD_VEHICLES = [
+        { kind: 'car', color: '#E63946', roof: '#F26B74', accent: '#FFFFFF', speed: 88 },
+        { kind: 'police', color: '#FFFFFF', roof: '#F3F4F6', accent: '#1F2937', speed: 102 },
+        { kind: 'fire', color: '#DC2626', roof: '#EF4444', accent: '#FBBF24', speed: 94 },
+        { kind: 'bus', color: '#F59E0B', roof: '#FBBF24', accent: '#1E3A8A', speed: 74 },
+      ];
+
+      const RAIL_VEHICLES = [
+        { kind: 'shinkansen', color: '#FFFFFF', roof: '#E5E7EB', accent: '#2563EB', speed: 120, cars: 3, spacing: 52 },
+        { kind: 'commuter', color: '#E5E7EB', roof: '#D1D5DB', accent: '#10B981', speed: 92, cars: 2, spacing: 52 },
+        { kind: 'sl', color: '#2B2D42', roof: '#3D405B', accent: '#DC2626', speed: 76, cars: 2, spacing: 52 },
+      ];
+
+      const palette = {
+        bg: '#EEF4E8',
+        horizon: '#E3ECD9',
+        grid: '#DCE6D2',
+        roadDepth: '#374151',
+        roadEdge: '#CBD5E1',
+        roadBody: '#525C68',
+        roadLine: '#FFFFFF',
+        ballast: '#D6CFC2',
+        tieDepth: '#5D4037',
+        tie: '#8D6E63',
+        rail: '#64748B',
+        shadow: 'rgba(15, 23, 42, 0.18)',
+        outline: '#1F2937',
+        puff: 'rgba(255, 255, 255, 0.85)',
+      };
+
+      function updateModeUI() {
+        btnRoad.classList.toggle('active', mode === 'road');
+        btnRail.classList.toggle('active', mode === 'rail');
+      }
+
+      btnRoad.addEventListener('click', () => { ensureAudio(); mode = 'road'; updateModeUI(); });
+      btnRail.addEventListener('click', () => { ensureAudio(); mode = 'rail'; updateModeUI(); });
+      btnSound.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        btnSound.textContent = soundEnabled ? '🔊' : '🔇';
+        if (soundEnabled) ensureAudio();
+      });
+      btnClear.addEventListener('click', () => {
+        paths.length = 0;
+        vehicles.length = 0;
+        particles.length = 0;
+        puffs.length = 0;
+        hint.style.opacity = '1';
+      });
+
+      let width = 0, height = 0;
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resize();
+      window.addEventListener('resize', resize);
+      window.addEventListener('orientationchange', () => setTimeout(resize, 150));
+
+      // iOS-safe Web Audio unlock & synthesizer
+      function ensureAudio() {
+        if (!soundEnabled) return null;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        if (!audioUnlocked) {
+          try {
+            const buf = audioCtx.createBuffer(1, 1, 22050);
+            const src = audioCtx.createBufferSource();
+            src.buffer = buf;
+            src.connect(audioCtx.destination);
+            src.start(0);
+            audioUnlocked = true;
+          } catch (_) {}
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, startOffset, duration, type = 'sine', gainPeak = 0.2, endFreq = null) {
+        const ac = ensureAudio();
+        if (!ac) return;
+        const now = ac.currentTime + startOffset;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(gainPeak, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      function playVehicleSound(kind) {
+        if (!soundEnabled) return;
+        switch (kind) {
+          case 'car': // プップー
+            playTone(520, 0, 0.12, 'triangle', 0.22);
+            playTone(520, 0.16, 0.22, 'triangle', 0.22);
+            break;
+          case 'police': // ピーポーピーポー
+            playTone(920, 0, 0.16, 'sine', 0.18);
+            playTone(720, 0.16, 0.16, 'sine', 0.18);
+            playTone(920, 0.32, 0.16, 'sine', 0.18);
+            playTone(720, 0.48, 0.16, 'sine', 0.18);
+            break;
+          case 'fire': // ウーカンカン
+            playTone(500, 0, 0.22, 'sine', 0.17, 760);
+            playTone(1200, 0.24, 0.12, 'triangle', 0.18);
+            playTone(1200, 0.40, 0.14, 'triangle', 0.18);
+            break;
+          case 'bus': // ブッブー
+            playTone(280, 0, 0.13, 'sawtooth', 0.10);
+            playTone(280, 0.17, 0.24, 'sawtooth', 0.10);
+            break;
+          case 'shinkansen': // プァーン
+            playTone(660, 0, 0.35, 'triangle', 0.18);
+            playTone(880, 0, 0.35, 'sine', 0.14);
+            break;
+          case 'commuter': // ファーン
+            playTone(440, 0, 0.32, 'triangle', 0.17);
+            playTone(554, 0, 0.32, 'triangle', 0.14);
+            break;
+          case 'sl': // ポッポー
+            playTone(340, 0, 0.14, 'triangle', 0.18);
+            playTone(428, 0, 0.14, 'sine', 0.12);
+            playTone(340, 0.19, 0.28, 'triangle', 0.20);
+            playTone(428, 0.19, 0.28, 'sine', 0.14);
+            break;
+        }
+      }
+
+      // Path math
+      function computePathLengths(pts) {
+        const cum = [0];
+        let total = 0;
+        for (let i = 1; i < pts.length; i++) {
+          total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+          cum.push(total);
+        }
+        return { cum, total };
+      }
+
+      function samplePath(path, dist) {
+        const { pts, cum, total } = path;
+        if (pts.length < 2 || total <= 0) return { x: pts[0].x, y: pts[0].y, angle: 0 };
+        const d = Math.max(0, Math.min(total, dist));
+        let lo = 0, hi = cum.length - 1;
+        while (lo < hi - 1) {
+          const mid = (lo + hi) >> 1;
+          if (cum[mid] <= d) lo = mid; else hi = mid;
+        }
+        const segLen = cum[hi] - cum[lo] || 1;
+        const t = (d - cum[lo]) / segLen;
+        const p0 = pts[lo], p1 = pts[hi];
+        return {
+          x: p0.x + (p1.x - p0.x) * t,
+          y: p0.y + (p1.y - p0.y) * t,
+          angle: Math.atan2(p1.y - p0.y, p1.x - p0.x),
+        };
+      }
+
+      function spawnVehicle(path) {
+        const list = path.type === 'road' ? ROAD_VEHICLES : RAIL_VEHICLES;
+        const tpl = list[Math.floor(Math.random() * list.length)];
+        vehicles.push({
+          path,
+          tpl,
+          dist: 0,
+          speed: tpl.speed,
+          boost: 0,
+          bounce: 0,
+          facing: 1,
+          x: path.pts[0].x,
+          y: path.pts[0].y,
+          angle: 0,
+          puffTimer: 0,
+        });
+      }
+
+      function spawnParticles(x, y, color) {
+        const symbols = ['♪', '♫', '★'];
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI * 2 * i) / 6 + (Math.random() - 0.5) * 0.4;
+          const spd = 48 + Math.random() * 48;
+          particles.push({
+            x, y: y - 18,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd - 26,
+            life: 0.75,
+            maxLife: 0.75,
+            sym: symbols[i % symbols.length],
+            color,
+          });
+        }
+      }
+
+      function getPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      }
+
+      function tryTapVehicle(pos) {
+        let hit = null;
+        let bestD = 54; // generous hit area for toddler fingers
+        for (let i = vehicles.length - 1; i >= 0; i--) {
+          const v = vehicles[i];
+          const d = Math.hypot(v.x - pos.x, (v.y - 12) - pos.y);
+          if (d < bestD) {
+            bestD = d;
+            hit = v;
+          }
+        }
+        if (hit) {
+          hit.bounce = 1;
+          hit.boost = 0.65;
+          hit.path.finishedAt = Math.max(hit.path.finishedAt || performance.now(), performance.now() - 2000);
+          playVehicleSound(hit.tpl.kind);
+          spawnParticles(hit.x, hit.y, hit.tpl.color === '#FFFFFF' ? hit.tpl.accent : hit.tpl.color);
+          return true;
+        }
+        return false;
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (!unlocked) return;
+        e.preventDefault();
+        ensureAudio();
+        const pos = getPos(e);
+
+        if (tryTapVehicle(pos)) return;
+        if (activePointerId !== null) return;
+        activePointerId = e.pointerId;
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+        activePath = {
+          type: mode,
+          pts: [pos],
+          cum: [0],
+          total: 0,
+          createdAt: performance.now(),
+          finishedAt: null,
+          alpha: 1,
+          spawned: false,
+        };
+        paths.push(activePath);
+        if (paths.length > MAX_PATHS) {
+          const removed = paths.shift();
+          for (let i = vehicles.length - 1; i >= 0; i--) {
+            if (vehicles[i].path === removed) vehicles.splice(i, 1);
+          }
+        }
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== activePointerId || !activePath) return;
+        e.preventDefault();
+        const pos = getPos(e);
+        const last = activePath.pts[activePath.pts.length - 1];
+        if (Math.hypot(pos.x - last.x, pos.y - last.y) >= 8) {
+          activePath.pts.push(pos);
+          const { cum, total } = computePathLengths(activePath.pts);
+          activePath.cum = cum;
+          activePath.total = total;
+          if (activePath.total >= 30) {
+            hint.style.opacity = '0';
+          }
+          if (!activePath.spawned && activePath.total > 70) {
+            activePath.spawned = true;
+            spawnVehicle(activePath);
+          }
+        }
+      });
+
+      function finishDrawing(e) {
+        if (e.pointerId !== activePointerId || !activePath) return;
+        if (activePath.total < 30) {
+          const idx = paths.indexOf(activePath);
+          if (idx !== -1) paths.splice(idx, 1);
+          activePath = null;
+          activePointerId = null;
+          return;
+        }
+        hint.style.opacity = '0';
+        if (!activePath.spawned) {
+          activePath.spawned = true;
+          spawnVehicle(activePath);
+        }
+        activePath.finishedAt = performance.now();
+        activePath = null;
+        activePointerId = null;
+      }
+
+      canvas.addEventListener('pointerup', finishDrawing);
+      canvas.addEventListener('pointercancel', finishDrawing);
+
+      // Subtle oblique depth scaling
+      function depthScale(y) {
+        return 0.88 + (Math.max(0, Math.min(height, y)) / Math.max(1, height)) * 0.26;
+      }
+
+      function drawRoad(path) {
+        const pts = path.pts;
+        if (pts.length < 2) return;
+        ctx.save();
+        ctx.globalAlpha = path.alpha;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        const trace = (oy = 0) => {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y + oy);
+          for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y + oy);
+        };
+
+        trace(4);
+        ctx.strokeStyle = palette.roadDepth;
+        ctx.lineWidth = 34;
+        ctx.stroke();
+
+        trace(0);
+        ctx.strokeStyle = palette.roadEdge;
+        ctx.lineWidth = 34;
+        ctx.stroke();
+
+        trace(0);
+        ctx.strokeStyle = palette.roadBody;
+        ctx.lineWidth = 28;
+        ctx.stroke();
+
+        trace(0);
+        ctx.strokeStyle = palette.roadLine;
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([10, 10]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      function drawRail(path) {
+        const pts = path.pts;
+        if (pts.length < 2 || path.total < 2) return;
+        ctx.save();
+        ctx.globalAlpha = path.alpha;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y + 2);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y + 2);
+        ctx.strokeStyle = palette.ballast;
+        ctx.lineWidth = 30;
+        ctx.stroke();
+
+        const step = 13;
+        for (let d = 5; d < path.total - 4; d += step) {
+          const s = samplePath(path, d);
+          const nx = -Math.sin(s.angle) * 13;
+          const ny = Math.cos(s.angle) * 9.5;
+          ctx.lineCap = 'butt';
+          ctx.strokeStyle = palette.tieDepth;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(s.x - nx, s.y - ny + 2.5);
+          ctx.lineTo(s.x + nx, s.y + ny + 2.5);
+          ctx.stroke();
+
+          ctx.strokeStyle = palette.tie;
+          ctx.beginPath();
+          ctx.moveTo(s.x - nx, s.y - ny);
+          ctx.lineTo(s.x + nx, s.y + ny);
+          ctx.stroke();
+        }
+
+        ctx.strokeStyle = palette.rail;
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = 'round';
+        for (const offset of [-7, 7]) {
+          ctx.beginPath();
+          let started = false;
+          for (let d = 0; d <= path.total; d += 10) {
+            const s = samplePath(path, d);
+            const rx = s.x - Math.sin(s.angle) * offset;
+            const ry = s.y + Math.cos(s.angle) * offset * 0.72 - 1;
+            if (!started) { ctx.moveTo(rx, ry); started = true; }
+            else ctx.lineTo(rx, ry);
+          }
+          const end = samplePath(path, path.total);
+          ctx.lineTo(end.x - Math.sin(end.angle) * offset, end.y + Math.cos(end.angle) * offset * 0.72 - 1);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawWheel(x, y, r = 5.5, rimColor = '#E5E7EB') {
+        ctx.fillStyle = '#1F2937';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = rimColor;
+        ctx.beginPath();
+        ctx.arc(x, y, r * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function drawObliqueCar(v, x, y, angle, bounceY, scale) {
+        const { kind, color, roof, accent } = v.tpl;
+        const cosA = Math.cos(angle);
+        if (Math.abs(cosA) > 0.15) v.facing = cosA >= 0 ? 1 : -1;
+        const tilt = Math.sin(angle) * 0.24 * v.facing;
+
+        ctx.save();
+        ctx.translate(x, y);
+
+        ctx.fillStyle = palette.shadow;
+        ctx.beginPath();
+        ctx.ellipse(0, 3, 25 * scale, 7 * scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.translate(0, -bounceY);
+        ctx.scale(v.facing * scale, scale);
+        ctx.rotate(tilt);
+
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = palette.outline;
+
+        if (kind === 'bus') {
+          ctx.fillStyle = roof;
+          ctx.beginPath();
+          ctx.moveTo(-22, -26);
+          ctx.lineTo(20, -26);
+          ctx.lineTo(25, -21);
+          ctx.lineTo(-19, -21);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.roundRect(-24, -22, 49, 20, [5, 6, 3, 3]);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = accent;
+          ctx.fillRect(-23, -10, 47, 4);
+
+          ctx.fillStyle = '#BAE6FD';
+          for (const wx of [-19, -8, 3]) ctx.fillRect(wx, -19, 8.5, 7.5);
+          ctx.fillRect(15, -19, 7, 8.5);
+
+          ctx.fillStyle = '#FEF08A';
+          ctx.fillRect(22, -8, 3, 4);
+
+          drawWheel(-14, -2, 5.5);
+          drawWheel(14, -2, 5.5);
+        } else if (kind === 'fire') {
+          ctx.fillStyle = roof;
+          ctx.beginPath();
+          ctx.moveTo(-21, -24);
+          ctx.lineTo(18, -24);
+          ctx.lineTo(23, -19);
+          ctx.lineTo(-18, -19);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.roundRect(-23, -20, 47, 18, [4, 6, 3, 3]);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#E5E7EB';
+          ctx.fillRect(-20, -26, 26, 4);
+          ctx.strokeRect(-20, -26, 26, 4);
+
+          ctx.fillStyle = '#BAE6FD';
+          ctx.fillRect(11, -17, 10, 8);
+
+          ctx.fillStyle = accent;
+          ctx.fillRect(-22, -9, 31, 3.5);
+          ctx.fillStyle = '#FDE047';
+          ctx.beginPath();
+          ctx.arc(14, -22, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          drawWheel(-13, -2, 5.5);
+          drawWheel(13, -2, 5.5);
+        } else {
+          ctx.fillStyle = kind === 'police' ? accent : color;
+          ctx.beginPath();
+          ctx.roundRect(-22, -13, 44, 11, [4, 6, 3, 3]);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = kind === 'police' ? '#FFFFFF' : roof;
+          ctx.beginPath();
+          ctx.moveTo(-13, -13);
+          ctx.lineTo(-8, -23);
+          ctx.lineTo(9, -23);
+          ctx.lineTo(15, -13);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#BAE6FD';
+          ctx.beginPath();
+          ctx.moveTo(-10, -14);
+          ctx.lineTo(-6.5, -20.5);
+          ctx.lineTo(0, -20.5);
+          ctx.lineTo(0, -14);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.moveTo(2, -14);
+          ctx.lineTo(2, -20.5);
+          ctx.lineTo(8, -20.5);
+          ctx.lineTo(12, -14);
+          ctx.closePath();
+          ctx.fill();
+
+          if (kind === 'police') {
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(-9, -12, 18, 9);
+            ctx.fillStyle = '#EF4444';
+            ctx.beginPath();
+            ctx.roundRect(-3, -27, 7, 4.5, 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = '#FEF08A';
+          ctx.fillRect(19, -10, 3, 4);
+
+          drawWheel(-12, -2, 5.2);
+          drawWheel(12, -2, 5.2);
+        }
+        ctx.restore();
+      }
+
+      function drawObliqueTrainCar(tpl, x, y, angle, facing, bounceY, scale, isLead) {
+        const { kind, color, roof, accent } = tpl;
+        const tilt = Math.sin(angle) * 0.24 * facing;
+
+        ctx.save();
+        ctx.translate(x, y);
+
+        ctx.fillStyle = palette.shadow;
+        ctx.beginPath();
+        ctx.ellipse(0, 3, 25 * scale, 6.5 * scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.translate(0, -bounceY);
+        ctx.scale(facing * scale, scale);
+        ctx.rotate(tilt);
+
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = palette.outline;
+
+        if (kind === 'sl' && isLead) {
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.roundRect(-22, -26, 17, 23, [3, 3, 2, 2]);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = accent;
+          ctx.fillRect(-24, -28, 20, 3.5);
+          ctx.fillStyle = '#FDE68A';
+          ctx.fillRect(-18, -22, 9, 8);
+
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.roundRect(-6, -18, 26, 15, [2, 6, 3, 2]);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = color;
+          ctx.fillRect(10, -27, 6, 10);
+          ctx.strokeRect(10, -27, 6, 10);
+
+          drawWheel(-14, -2, 5.5, '#EF4444');
+          drawWheel(0, -2, 5.5, '#EF4444');
+          drawWheel(13, -2, 4.5, '#EF4444');
+        } else if (kind === 'shinkansen') {
+          ctx.fillStyle = roof;
+          ctx.beginPath();
+          ctx.moveTo(-22, -23);
+          ctx.lineTo(isLead ? 10 : 21, -23);
+          ctx.lineTo(isLead ? 16 : 24, -19);
+          ctx.lineTo(-20, -19);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          if (isLead) {
+            ctx.moveTo(-23, -19);
+            ctx.lineTo(12, -19);
+            ctx.quadraticCurveTo(26, -15, 27, -5);
+            ctx.lineTo(25, -3);
+            ctx.lineTo(-23, -3);
+            ctx.closePath();
+          } else {
+            ctx.roundRect(-23, -19, 46, 16, 3);
+          }
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = accent;
+          ctx.fillRect(-22, -10, isLead ? 42 : 44, 3.5);
+
+          ctx.fillStyle = '#38BDF8';
+          const maxX = isLead ? 6 : 16;
+          for (let wx = -18; wx <= maxX; wx += 9) ctx.fillRect(wx, -16, 6, 4.5);
+
+          drawWheel(-14, -2, 4);
+          drawWheel(13, -2, 4);
+        } else {
+          const bodyColor = kind === 'sl' ? '#4B5563' : color;
+
+          ctx.fillStyle = roof;
+          ctx.beginPath();
+          ctx.moveTo(-21, -24);
+          ctx.lineTo(20, -24);
+          ctx.lineTo(23, -20);
+          ctx.lineTo(-20, -20);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = bodyColor;
+          ctx.beginPath();
+          ctx.roundRect(-23, -20, 46, 17, 3);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = accent;
+          ctx.fillRect(-22, -10, 44, 3.5);
+
+          ctx.fillStyle = '#BAE6FD';
+          for (const wx of [-18, -7, 4, 14]) ctx.fillRect(wx, -17.5, 7, 6);
+
+          drawWheel(-14, -2, 4.2);
+          drawWheel(14, -2, 4.2);
+        }
+
+        ctx.restore();
+      }
+
+      // Main animation loop
+      let lastTime = performance.now();
+      function tick(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        ctx.fillStyle = palette.bg;
+        ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = palette.horizon;
+        ctx.fillRect(0, 0, width, height * 0.22);
+
+        ctx.strokeStyle = palette.grid;
+        ctx.lineWidth = 1;
+        for (let gy = 40; gy < height; gy += 40) {
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(width, gy);
+          ctx.stroke();
+        }
+
+        // Paths
+        for (let i = paths.length - 1; i >= 0; i--) {
+          const p = paths[i];
+          if (p.finishedAt !== null) {
+            const age = now - p.finishedAt;
+            if (age > PATH_LIFETIME) {
+              p.alpha = Math.max(0, 1 - (age - PATH_LIFETIME) / PATH_FADETIME);
+            }
+            if (p.alpha <= 0) {
+              paths.splice(i, 1);
+              for (let j = vehicles.length - 1; j >= 0; j--) {
+                if (vehicles[j].path === p) vehicles.splice(j, 1);
+              }
+              continue;
+            }
+          }
+          if (p.type === 'road') drawRoad(p);
+          else drawRail(p);
+        }
+
+        // Vehicles (Y-sorted for depth)
+        const drawQueue = [];
+        for (let i = vehicles.length - 1; i >= 0; i--) {
+          const v = vehicles[i];
+          const p = v.path;
+          if (p.total < 2) continue;
+
+          if (v.boost > 0) v.boost = Math.max(0, v.boost - dt);
+          if (v.bounce > 0) v.bounce = Math.max(0, v.bounce - dt * 3.5);
+
+          const curSpeed = v.speed * (v.boost > 0 ? 1.55 : 1);
+          v.dist += curSpeed * dt;
+          if (v.dist > p.total + 35) v.dist = 0;
+
+          const head = samplePath(p, Math.min(v.dist, p.total));
+          v.x = head.x;
+          v.y = head.y;
+          v.angle = head.angle;
+          if (Math.abs(Math.cos(head.angle)) > 0.15) {
+            v.facing = Math.cos(head.angle) >= 0 ? 1 : -1;
+          }
+
+          const bounceY = Math.sin(v.bounce * Math.PI) * 15;
+          const sc = depthScale(head.y) * (1 + Math.sin(v.bounce * Math.PI) * 0.12);
+
+          if (p.type === 'rail' && v.tpl.kind === 'sl' && p.alpha > 0.4) {
+            v.puffTimer += dt;
+            if (v.puffTimer > 0.28) {
+              v.puffTimer = 0;
+              puffs.push({
+                x: head.x + v.facing * 12 * sc,
+                y: head.y - 28 * sc,
+                r: 4,
+                life: 0.9,
+                maxLife: 0.9,
+              });
+            }
+          }
+
+          if (p.type === 'road') {
+            drawQueue.push({
+              y: head.y,
+              alpha: p.alpha,
+              draw: () => drawObliqueCar(v, head.x, head.y, head.angle, bounceY, sc),
+            });
+          } else {
+            const carCount = v.tpl.cars || 2;
+            const spacing = v.tpl.spacing || 52;
+            for (let c = carCount - 1; c >= 0; c--) {
+              const cd = v.dist - c * spacing;
+              if (cd < 0 || cd > p.total) continue;
+              const seg = samplePath(p, cd);
+              const carFacing = Math.abs(Math.cos(seg.angle)) > 0.15 ? (Math.cos(seg.angle) >= 0 ? 1 : -1) : v.facing;
+              const carSc = depthScale(seg.y) * (1 + Math.sin(v.bounce * Math.PI) * 0.1);
+              drawQueue.push({
+                y: seg.y,
+                alpha: p.alpha,
+                draw: () => drawObliqueTrainCar(v.tpl, seg.x, seg.y, seg.angle, carFacing, bounceY, carSc, c === 0),
+              });
+            }
+          }
+        }
+
+        drawQueue.sort((a, b) => a.y - b.y);
+        for (const item of drawQueue) {
+          ctx.save();
+          ctx.globalAlpha = item.alpha;
+          item.draw();
+          ctx.restore();
+        }
+
+        // SL steam puffs
+        for (let i = puffs.length - 1; i >= 0; i--) {
+          const pf = puffs[i];
+          pf.life -= dt;
+          if (pf.life <= 0) { puffs.splice(i, 1); continue; }
+          pf.y -= 22 * dt;
+          pf.r += 7 * dt;
+          ctx.save();
+          ctx.globalAlpha = (pf.life / pf.maxLife) * 0.8;
+          ctx.fillStyle = palette.puff;
+          ctx.beginPath();
+          ctx.arc(pf.x, pf.y, pf.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.life -= dt;
+          if (pt.life <= 0) { particles.splice(i, 1); continue; }
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          ctx.save();
+          ctx.globalAlpha = pt.life / pt.maxLife;
+          ctx.fillStyle = pt.color;
+          ctx.font = 'bold 20px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(pt.sym, pt.x, pt.y);
+          ctx.restore();
+        }
+
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
