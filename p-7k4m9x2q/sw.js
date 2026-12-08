@@ -1,4 +1,4 @@
-const CACHE_NAME = 'norimono-pwa-v2';
+const CACHE_NAME = 'norimono-pwa-v3';
 const ASSETS = [
   './',
   './index.html',

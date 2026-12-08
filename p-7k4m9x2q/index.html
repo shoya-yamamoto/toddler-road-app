@@ -428,7 +428,10 @@
       btnSound.addEventListener('click', () => {
         soundEnabled = !soundEnabled;
         btnSound.textContent = soundEnabled ? '🔊' : '🔇';
-        if (soundEnabled) ensureAudio();
+        if (soundEnabled) {
+          ensureAudio();
+          playTone(660, 0, 0.14, 'triangle', 0.25);
+        }
       });
       btnClear.addEventListener('click', () => {
         paths.length = 0;
@@ -451,44 +454,80 @@
       window.addEventListener('resize', resize);
       window.addEventListener('orientationchange', () => setTimeout(resize, 150));
 
-      // iOS-safe Web Audio unlock & synthesizer
+      // iOS Safari / PWA reliable Web Audio unlock & synthesizer
+      // 1) Switch iOS 17+ audioSession to 'playback' so Web Audio plays reliably
+      try {
+        if ('audioSession' in navigator) {
+          navigator.audioSession.type = 'playback';
+        }
+      } catch (_) {}
+
+      // 2) Tiny silent WAV via HTMLAudioElement to wake iOS hardware audio route
+      let htmlAudioKicked = false;
+      const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+      function kickHtmlAudio() {
+        if (htmlAudioKicked) return;
+        try {
+          const a = new Audio(SILENT_WAV);
+          a.setAttribute('playsinline', '');
+          const p = a.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => { htmlAudioKicked = true; }).catch(() => {});
+          } else {
+            htmlAudioKicked = true;
+          }
+        } catch (_) {}
+      }
+
       function ensureAudio() {
         if (!soundEnabled) return null;
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return null;
         if (!audioCtx) audioCtx = new AC();
-        if (audioCtx.state === 'suspended') {
+        if (audioCtx.state !== 'running') {
           audioCtx.resume().catch(() => {});
-        }
-        if (!audioUnlocked) {
           try {
             const buf = audioCtx.createBuffer(1, 1, 22050);
             const src = audioCtx.createBufferSource();
             src.buffer = buf;
             src.connect(audioCtx.destination);
             src.start(0);
-            audioUnlocked = true;
           } catch (_) {}
         }
+        kickHtmlAudio();
         return audioCtx;
       }
 
-      function playTone(freq, startOffset, duration, type = 'sine', gainPeak = 0.2, endFreq = null) {
+      // iOS requires touchstart/touchend/click (not just pointerdown) to unlock AudioContext
+      ['touchstart', 'touchend', 'click'].forEach((ev) => {
+        document.addEventListener(ev, () => {
+          if (soundEnabled) ensureAudio();
+        }, { capture: true, passive: true });
+      });
+
+      function playTone(freq, startOffset, duration, type = 'sine', gainPeak = 0.25, endFreq = null) {
         const ac = ensureAudio();
         if (!ac) return;
-        const now = ac.currentTime + startOffset;
-        const osc = ac.createOscillator();
-        const gain = ac.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, now);
-        if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(gainPeak, now + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-        osc.connect(gain);
-        gain.connect(ac.destination);
-        osc.start(now);
-        osc.stop(now + duration + 0.02);
+        const schedule = () => {
+          const now = ac.currentTime + startOffset;
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(gainPeak, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(ac.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        };
+        if (ac.state !== 'running') {
+          ac.resume().then(schedule).catch(() => {});
+        } else {
+          schedule();
+        }
       }
 
       function playVehicleSound(kind) {
