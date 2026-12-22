@@ -1,4 +1,4 @@
-const CACHE_NAME = 'norimono-pwa-v4';
+const CACHE_NAME = 'norimono-pwa-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -26,6 +26,29 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+
+  const isHtml =
+    event.request.mode === 'navigate' ||
+    event.request.destination === 'document';
+
+  if (isHtml) {
+    // Network-first for HTML so updates appear on the first reload when online
+    event.respondWith(
+      fetch(event.request, { cache: 'no-cache' })
+        .then((res) => {
+          if (res && res.status === 200 && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return res;
+        })
+        .catch(() =>
+          caches.match(event.request).then((cached) => cached || caches.match('./index.html'))
+        )
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const networkFetch = fetch(event.request)
