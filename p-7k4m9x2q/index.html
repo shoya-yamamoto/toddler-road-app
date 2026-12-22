@@ -711,14 +711,77 @@
         }
       });
 
+      function buildAutoPathPoints(origin, hintAngle = null) {
+        const marginX = 36;
+        const marginTop = 88;
+        const marginBottom = 36;
+        const availW = Math.max(80, width - marginX * 2);
+        const availH = Math.max(80, height - marginTop - marginBottom);
+        const baseLen = Math.min(300, Math.max(180, Math.min(availW, availH) * 0.72));
+
+        const angle = hintAngle !== null
+          ? hintAngle
+          : (Math.random() < 0.5 ? 0 : Math.PI) + (Math.random() - 0.5) * 0.65;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+
+        const isSCurve = Math.random() < 0.5;
+        const amp = (Math.random() < 0.5 ? 1 : -1) * (24 + Math.random() * 24);
+        const steps = 28;
+        const pts = [];
+
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const along = (t - 0.5) * baseLen;
+          const across = isSCurve
+            ? Math.sin((t - 0.5) * Math.PI * 2) * amp * 0.65
+            : Math.sin(t * Math.PI) * amp;
+          pts.push({
+            x: origin.x + along * cos - across * sin,
+            y: origin.y + along * sin + across * cos,
+          });
+        }
+
+        // Shift into safe viewport bounds so edge taps still draw a full road/rail
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const p of pts) {
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.y > maxY) maxY = p.y;
+        }
+        let dx = 0, dy = 0;
+        if (minX < marginX) dx = marginX - minX;
+        else if (maxX > width - marginX) dx = (width - marginX) - maxX;
+        if (minY < marginTop) dy = marginTop - minY;
+        else if (maxY > height - marginBottom) dy = (height - marginBottom) - maxY;
+
+        for (const p of pts) {
+          p.x = Math.max(marginX, Math.min(width - marginX, p.x + dx));
+          p.y = Math.max(marginTop, Math.min(height - marginBottom, p.y + dy));
+        }
+        return pts;
+      }
+
       function finishDrawing(e) {
         if (e.pointerId !== activePointerId || !activePath) return;
-        if (activePath.total < 30) {
-          const idx = paths.indexOf(activePath);
-          if (idx !== -1) paths.splice(idx, 1);
-          activePath = null;
-          activePointerId = null;
-          return;
+        if (activePath.total < 50) {
+          if (e.type === 'pointercancel') {
+            const idx = paths.indexOf(activePath);
+            if (idx !== -1) paths.splice(idx, 1);
+            activePath = null;
+            activePointerId = null;
+            return;
+          }
+          const first = activePath.pts[0];
+          const last = activePath.pts[activePath.pts.length - 1];
+          const moved = Math.hypot(last.x - first.x, last.y - first.y);
+          const hintAngle = moved >= 8 ? Math.atan2(last.y - first.y, last.x - first.x) : null;
+          const autoPts = buildAutoPathPoints(first, hintAngle);
+          const { cum, total } = computePathLengths(autoPts);
+          activePath.pts = autoPts;
+          activePath.cum = cum;
+          activePath.total = total;
         }
         hint.style.opacity = '0';
         if (!activePath.spawned) {
